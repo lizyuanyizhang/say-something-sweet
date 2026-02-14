@@ -1,53 +1,96 @@
 "use client";
 
 /**
- * 给自己的情书生成器 - 主页面
- * Letter to Myself Generator - Main Page
+ * 给自己的情书 - 主页面
+ * Letter to Myself - Main Page
  *
- * 使用 "use client" 因为需要：表单输入、按钮点击、状态管理
- * "use client" is needed for: form inputs, button clicks, state management
+ * 设计参考 Apple Human Interface Guidelines：
+ * 极简、留白、清晰层次、无表情符号
  */
 
-import { useState } from "react";
+import { useState, useRef } from "react";
+import { toPng } from "html-to-image";
 import {
   generateLetter,
   MOOD_LABELS,
   type LetterMood,
 } from "@/lib/letter-generator";
-import { Playfair_Display } from "next/font/google";
+import {
+  getRandomLetter,
+  filterByTag,
+  type ClassicLetter,
+} from "@/data/classic-letters";
 
-const playfair = Playfair_Display({
-  subsets: ["latin"],
-  variable: "--font-playfair",
-});
+type PageMode = "create" | "classic";
+
+const TAG_LABELS: Record<string, string> = {
+  philosophy: "哲学",
+  literature: "文学",
+  existential: "存在",
+  romantic: "浪漫",
+  poetic: "诗意",
+  humanity: "爱世人",
+};
 
 export default function Home() {
-  // 表单状态 - Form state
+  const [mode, setMode] = useState<PageMode>("create");
   const [name, setName] = useState("");
   const [keyword, setKeyword] = useState("");
   const [mood, setMood] = useState<LetterMood>("romantic");
 
-  // 生成结果 - Generated result
   const [letter, setLetter] = useState<string | null>(null);
+  const [classicLetter, setClassicLetter] = useState<ClassicLetter | null>(null);
+  const [dedication, setDedication] = useState(""); // 经典情书：致某某某
   const [isGenerating, setIsGenerating] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [langView, setLangView] = useState<"zh" | "en" | "both">("both");
+  const [fontFamily, setFontFamily] = useState<"sans" | "mono">("sans");
+  const cardRef = useRef<HTMLDivElement>(null);
 
   const handleGenerate = () => {
     setIsGenerating(true);
     setLetter(null);
-
-    // 模拟短暂延迟，让点击有反馈感（实际生成是同步的）
+    setClassicLetter(null);
     setTimeout(() => {
-      const result = generateLetter(name, keyword, mood);
-      setLetter(result);
+      setLetter(generateLetter(name, keyword, mood));
       setIsGenerating(false);
     }, 400);
   };
 
+  const handleRandomClassic = (tag?: string) => {
+    setIsGenerating(true);
+    setLetter(null);
+    const filtered = tag ? filterByTag(tag) : null;
+    const chosen =
+      filtered && filtered.length > 0
+        ? filtered[Math.floor(Math.random() * filtered.length)]
+        : getRandomLetter();
+    setClassicLetter(chosen);
+    setIsGenerating(false);
+  };
+
+  const classicBaseContent = classicLetter
+    ? langView === "zh"
+      ? classicLetter.contentZh
+      : langView === "en"
+        ? classicLetter.contentEn
+        : `${classicLetter.contentZh}\n\n---\n\n${classicLetter.contentEn}`
+    : null;
+
+  const dedicationIntro =
+    "原谅我的词不达意，借用以下的句子传递我同样真挚的感受给你，";
+
+  const currentContent = letter ??
+    (classicBaseContent
+      ? dedication.trim()
+        ? `${dedicationIntro}${dedication.trim()}\n\n${classicBaseContent}`
+        : classicBaseContent
+      : null);
+
   const handleCopy = async () => {
-    if (!letter) return;
+    if (!currentContent) return;
     try {
-      await navigator.clipboard.writeText(letter);
+      await navigator.clipboard.writeText(currentContent);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -55,140 +98,274 @@ export default function Home() {
     }
   };
 
-  const handleDownload = () => {
-    if (!letter) return;
-    const blob = new Blob([letter], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `给自己的情书_${new Date().toLocaleDateString("zh-CN")}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleDownload = async () => {
+    if (!currentContent || !cardRef.current) return;
+    const title = classicLetter
+      ? `${classicLetter.author}_${classicLetter.source}`
+      : "说点甜的";
+    const date = new Date().toLocaleDateString("zh-CN");
+    try {
+      const dataUrl = await toPng(cardRef.current, {
+        cacheBust: true,
+        pixelRatio: 2,
+      });
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = `${title}_${date}.png`;
+      a.click();
+    } catch {
+      alert("导出图片失败，请重试");
+    }
   };
 
+  const tabBase =
+    "px-5 py-2.5 text-sm font-medium transition-colors rounded-full";
+  const tabActive = "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900";
+  const tabInactive =
+    "text-[var(--secondary)] hover:text-[var(--foreground)] hover:bg-neutral-100 dark:hover:bg-neutral-800 dark:hover:text-[var(--foreground)]";
+
+  const btnPrimary =
+    "w-full py-3.5 px-5 text-sm font-medium text-white bg-neutral-900 rounded-full transition-colors hover:bg-neutral-800 disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-200";
+  const btnSecondary =
+    "px-4 py-2 text-sm font-medium rounded-lg text-[var(--foreground)] bg-neutral-100 hover:bg-neutral-200 transition-colors dark:bg-neutral-800 dark:hover:bg-neutral-700";
+  const chipBase =
+    "px-4 py-2 text-sm font-medium rounded-full transition-colors";
+  const chipActive = "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900";
+  const chipInactive =
+    "bg-neutral-100 text-[var(--foreground)] hover:bg-neutral-200 dark:bg-neutral-800 dark:hover:bg-neutral-700";
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-rose-50 via-pink-50 to-amber-50 dark:from-rose-950/30 dark:via-pink-950/20 dark:to-amber-950/20">
-      <div className="mx-auto max-w-2xl px-4 py-12 sm:py-20">
-        {/* 标题区 - Header */}
-        <header className="mb-12 text-center">
-          <h1
-            className={`text-4xl font-bold tracking-tight text-rose-900 dark:text-rose-100 sm:text-5xl ${playfair.className}`}
-          >
-            给自己的情书
+    <div className="min-h-screen bg-[var(--background)]">
+      <div className="mx-auto max-w-[680px] px-6 py-8 sm:py-10">
+        <header className="mb-6 text-center">
+          <h1 className="text-xl font-medium tracking-tight text-[var(--foreground)] sm:text-2xl">
+            说点甜的
           </h1>
-          <p className="mt-3 text-lg text-rose-700/80 dark:text-rose-300/80">
-            Letter to Myself · 情人节，写一封信给最值得被爱的人
+          <p className="mt-0.5 border-b border-[var(--border)] pb-0.5 inline-block text-xl font-medium text-[var(--secondary)] sm:text-2xl">
+            say something sweet
           </p>
+
+          <div className="mt-3 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("create");
+                setLetter(null);
+                setClassicLetter(null);
+              }}
+              className={`${tabBase} ${mode === "create" ? tabActive : tabInactive}`}
+            >
+              写给自己
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("classic");
+                setLetter(null);
+                setClassicLetter(null);
+              }}
+              className={`${tabBase} ${mode === "classic" ? tabActive : tabInactive}`}
+            >
+              经典情书
+            </button>
+          </div>
         </header>
 
-        {/* 表单卡片 - Form Card */}
-        <div className="rounded-2xl border border-rose-200/60 bg-white/80 p-6 shadow-xl shadow-rose-200/20 backdrop-blur dark:border-rose-800/40 dark:bg-rose-950/30 dark:shadow-rose-900/10 sm:p-8">
-          <div className="space-y-5">
-            {/* 称呼输入 */}
-            <div>
-              <label
-                htmlFor="name"
-                className="mb-1.5 block text-sm font-medium text-rose-800 dark:text-rose-200"
+        {mode === "create" ? (
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
+            <div className="space-y-6">
+              <div>
+                <label
+                  htmlFor="name"
+                  className="mb-2 block text-sm font-medium text-[var(--foreground)]"
+                >
+                  你想怎么称呼自己？
+                </label>
+                <input
+                  id="name"
+                  type="text"
+                  placeholder="例如：亲爱的我、此刻读信的人"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-transparent px-4 py-3.5 text-[var(--foreground)] placeholder:text-[var(--tertiary)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="keyword"
+                  className="mb-2 block text-sm font-medium text-[var(--foreground)]"
+                >
+                  关于你自己，想写进信里的一句话或一个词
+                </label>
+                <input
+                  id="keyword"
+                  type="text"
+                  placeholder="例如：坚持跑步、努力工作的样子"
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--border)] bg-transparent px-4 py-3.5 text-[var(--foreground)] placeholder:text-[var(--tertiary)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <div>
+                <label className="mb-3 block text-sm font-medium text-[var(--foreground)]">
+                  情书风格
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {(Object.keys(MOOD_LABELS) as LetterMood[]).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setMood(m)}
+                      className={`${chipBase} ${mood === m ? chipActive : chipInactive}`}
+                    >
+                      {MOOD_LABELS[m].zh}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleGenerate}
+                disabled={isGenerating}
+                className={btnPrimary}
               >
-                你想怎么称呼自己？
-              </label>
-              <input
-                id="name"
-                type="text"
-                placeholder='例如：小张、亲爱的我、xx'
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full rounded-lg border border-rose-200 bg-white px-4 py-3 text-rose-900 placeholder:text-rose-400 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-100 dark:placeholder:text-rose-500"
-              />
+                {isGenerating ? "书写中…" : "生成我的情书"}
+              </button>
             </div>
-
-            {/* 关键词输入 */}
-            <div>
-              <label
-                htmlFor="keyword"
-                className="mb-1.5 block text-sm font-medium text-rose-800 dark:text-rose-200"
-              >
-                关于你自己，想写进信里的一句话或一个词
-              </label>
-              <input
-                id="keyword"
-                type="text"
-                placeholder='例如：坚持跑步、努力工作的样子、对朋友温柔'
-                value={keyword}
-                onChange={(e) => setKeyword(e.target.value)}
-                className="w-full rounded-lg border border-rose-200 bg-white px-4 py-3 text-rose-900 placeholder:text-rose-400 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-200 dark:border-rose-700 dark:bg-rose-950/50 dark:text-rose-100 dark:placeholder:text-rose-500"
-              />
-            </div>
-
-            {/* 风格选择 */}
-            <div>
-              <label className="mb-2 block text-sm font-medium text-rose-800 dark:text-rose-200">
-                情书风格
-              </label>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
+            <div className="space-y-6">
+              <div>
+                <label
+                  htmlFor="dedication"
+                  className="mb-2 block text-sm font-medium text-[var(--foreground)]"
+                >
+                  原谅我的词不达意，借用以下的句子传递我同样真挚的感受给你，
+                </label>
+                <input
+                  id="dedication"
+                  type="text"
+                  placeholder="名字"
+                  value={dedication}
+                  onChange={(e) => setDedication(e.target.value)}
+                  className="mt-1 w-full rounded-xl border border-[var(--border)] bg-transparent px-4 py-3.5 text-[var(--foreground)] placeholder:text-[var(--tertiary)] focus:border-[var(--accent)] focus:outline-none focus:ring-1 focus:ring-[var(--accent)]"
+                />
+              </div>
+              <p className="text-[15px] leading-relaxed text-[var(--secondary)]">
+                收录哲学与经典文学中的情书精选，中英双语。随机邂逅一封，或按风格筛选。
+              </p>
               <div className="flex flex-wrap gap-2">
-                {(Object.keys(MOOD_LABELS) as LetterMood[]).map((m) => (
+                <button
+                  type="button"
+                  onClick={() => handleRandomClassic()}
+                  disabled={isGenerating}
+                  className={`${chipBase} ${chipActive}`}
+                >
+                  {isGenerating ? "翻开中…" : "随机一封"}
+                </button>
+                {(Object.keys(TAG_LABELS) as string[]).map((tag) => (
                   <button
-                    key={m}
+                    key={tag}
                     type="button"
-                    onClick={() => setMood(m)}
-                    className={`rounded-full px-4 py-2 text-sm font-medium transition-all ${
-                      mood === m
-                        ? "bg-rose-500 text-white shadow-md"
-                        : "bg-rose-100 text-rose-700 hover:bg-rose-200 dark:bg-rose-900/50 dark:text-rose-300 dark:hover:bg-rose-800/50"
-                    }`}
+                    onClick={() => handleRandomClassic(tag)}
+                    disabled={isGenerating}
+                    className={`${chipBase} ${chipInactive} disabled:opacity-50`}
                   >
-                    {MOOD_LABELS[m].emoji} {MOOD_LABELS[m].zh}
+                    {TAG_LABELS[tag]}
                   </button>
                 ))}
               </div>
             </div>
+          </section>
+        )}
 
-            {/* 生成按钮 */}
-            <button
-              type="button"
-              onClick={handleGenerate}
-              disabled={isGenerating}
-              className="w-full rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 py-4 font-semibold text-white shadow-lg shadow-rose-300/50 transition hover:from-rose-600 hover:to-pink-600 disabled:opacity-70 dark:shadow-rose-900/30"
-            >
-              {isGenerating ? "书写中..." : "✨ 生成我的情书"}
-            </button>
-          </div>
-        </div>
-
-        {/* 情书展示区 - Letter Display */}
-        {letter && (
-          <div className="mt-8 transition-all duration-500">
-            <div
-              className={`rounded-2xl border border-rose-200/60 bg-white/90 p-8 shadow-xl shadow-rose-200/20 dark:border-rose-800/40 dark:bg-rose-950/40 dark:shadow-rose-900/10 ${playfair.className}`}
-            >
-              <div className="whitespace-pre-wrap text-lg leading-relaxed text-rose-900 dark:text-rose-100">
-                {letter}
+        {currentContent && (
+          <section className="mt-6 transition-opacity duration-300">
+            {/* 工具栏：置于卡片上方，不入画 */}
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-2">
+                <div className="flex rounded-full bg-neutral-100 p-0.5 dark:bg-neutral-800">
+                  {(["sans", "mono"] as const).map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setFontFamily(f)}
+                      className={`rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
+                        fontFamily === f
+                          ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                          : "text-[var(--secondary)] hover:text-[var(--foreground)]"
+                      }`}
+                    >
+                      {f === "sans" ? "默认" : "等宽"}
+                    </button>
+                  ))}
+                </div>
+                {classicLetter ? (
+                  (["zh", "en", "both"] as const).map((lang) => (
+                    <button
+                      key={lang}
+                      type="button"
+                      onClick={() => setLangView(lang)}
+                      className={`rounded-full px-4 py-2 text-[13px] font-medium transition-colors ${
+                        langView === lang
+                          ? "bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900"
+                          : "text-[var(--secondary)] hover:bg-neutral-100 hover:text-[var(--foreground)] dark:hover:bg-neutral-800"
+                      }`}
+                    >
+                      {lang === "zh" ? "中文" : lang === "en" ? "English" : "双语"}
+                    </button>
+                  ))
+                ) : null}
               </div>
-
-              {/* 操作按钮 */}
-              <div className="mt-6 flex flex-wrap gap-3">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleCopy}
-                  className="rounded-lg bg-rose-100 px-4 py-2 text-sm font-medium text-rose-800 transition hover:bg-rose-200 dark:bg-rose-800/50 dark:text-rose-200 dark:hover:bg-rose-700/50"
+                  className={`${btnSecondary} text-[13px]`}
                 >
-                  {copied ? "✓ 已复制" : "📋 复制"}
+                  {copied ? "已复制" : "复制"}
                 </button>
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="rounded-lg bg-rose-100 px-4 py-2 text-sm font-medium text-rose-800 transition hover:bg-rose-200 dark:bg-rose-800/50 dark:text-rose-200 dark:hover:bg-rose-700/50"
+                  className={`${btnSecondary} text-[13px]`}
                 >
-                  📥 下载 .txt
+                  下载图片
                 </button>
               </div>
             </div>
-          </div>
+
+            {/* 卡片：纯内容，导出时只截取此区域 */}
+            <article
+              ref={cardRef}
+              className={`rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8 ${fontFamily === "mono" ? "font-mono" : ""}`}
+            >
+              {classicLetter && (
+                <div className="mb-5 border-b border-[var(--border)] pb-4">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-[var(--secondary)]">
+                    <span className="font-medium text-[var(--foreground)]">
+                      {classicLetter.author}
+                    </span>
+                    <span>{classicLetter.authorEn}</span>
+                    <span>·</span>
+                    <span>{classicLetter.source}</span>
+                    <span>({classicLetter.era})</span>
+                  </div>
+                </div>
+              )}
+              <div className="whitespace-pre-wrap text-[17px] leading-[1.38] tracking-[0.01em] text-[var(--foreground)]">
+                {currentContent}
+              </div>
+              <p className="mt-5 text-sm text-[var(--tertiary)]">
+                Say Something Sweet · {new Date().toLocaleDateString("zh-CN")}
+              </p>
+            </article>
+          </section>
         )}
 
-        {/* 底部祝福 */}
-        <p className="mt-12 text-center text-sm text-rose-600/70 dark:text-rose-400/60">
-          情人节快乐 · 愿你永远爱自己 💕
+        <p className="mt-16 text-center text-sm text-[var(--tertiary)]">
+          情人节快乐 · 愿你永远爱自己
         </p>
       </div>
     </div>

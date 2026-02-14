@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "给自己的情书 | Letter to Myself",
-  description: "情人节，写一封信给最值得被爱的人——你自己。",
+  title: "说点甜的 | Say Something Sweet",
+  description: "说点甜的。写给自己的情书，哲学与文学的温柔。",
 };
 
 export default function RootLayout({
