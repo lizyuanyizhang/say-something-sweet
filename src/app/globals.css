@@ -1,4 +1,8 @@
-@import "tailwindcss";
+/**
+ * 显式指定 Tailwind 扫描的源码目录，避免 Vercel 生产构建时 CWD 不同导致样式丢失
+ * Explicit source path so production build (e.g. on Vercel) always scans src/
+ */
+@import "tailwindcss" source("../");
 
 /**
  * Apple-inspired design tokens
